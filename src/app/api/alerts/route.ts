@@ -1,59 +1,29 @@
-import { OpenDB } from "@/lib/db";
-import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { ApiError, readJson, route } from "@/lib/api";
+import { getCoin } from "@/lib/coingecko";
+import { coinIdSchema } from "@/lib/coinId";
+import { getDb } from "@/lib/db";
 
-//func to get alerts of fingerprintid user
-export async function GET(req: NextRequest) {
-    try {
-        const visitorId = req.nextUrl.searchParams.get('visitorId');
-        if (!visitorId) {
-            return NextResponse.json({ success: false, error: 'Missing visitorId' }, { status: 400 });
-        }
+const MAX_ALERTS = 100;
 
-        const db = await OpenDB();
-        const user = await db.get(`SELECT coinAlerts FROM users WHERE id = ?`, [visitorId]);
-        await db.close();
+const alertSchema = z.object({
+    coinId: coinIdSchema,
+    condition: z.enum(["<=", ">="], "Invalid condition"),
+    value: z.number("Enter a target price").positive("The target price must be above 0").max(1e12, "The target price is too high"),
+});
 
-        if (!user?.coinAlerts) {
-            return NextResponse.json({ success: true, alerts: {} });
-        }
+export const POST = route({}, async ({ req, requireUser }) => {
+    const { coinId, condition, value } = await readJson(req, alertSchema);
+    const coin = await getCoin(coinId);
+    if (!coin) throw new ApiError(404, "Coin not found");
 
-        const alerts = JSON.parse(user.coinAlerts);
-        return NextResponse.json({ success: true, alerts });
-    } 
-    catch (err) {
-        console.error("Error fetching alerts:", err);
-        return NextResponse.json({ success: false, error: 'Failed to fetch alerts' }, { status: 500 });
-    }
-}
-
-//func to delete any alert of a user
-export async function DELETE(req: NextRequest) {
-    try {
-        const visitorId = req.nextUrl.searchParams.get('visitorId');
-        const coinId = req.nextUrl.searchParams.get('coinId');
-
-        if (!visitorId || !coinId) {
-            return NextResponse.json({ success: false, error: 'Missing visitorId or coinId' }, { status: 400 });
-        }
-
-        const db = await OpenDB();
-        const user = await db.get(`SELECT coinAlerts FROM users WHERE id = ?`, [visitorId]);
-
-        if (!user?.coinAlerts) {
-            await db.close();
-            return NextResponse.json({ success: false, error: 'No alerts found' }, { status: 404 });
-        }
-
-        const alerts = JSON.parse(user.coinAlerts);
-        delete alerts[coinId];
-
-        await db.run(`UPDATE users SET coinAlerts = ? WHERE id = ?`, [JSON.stringify(alerts), visitorId]);
-        await db.close();
-
-        return NextResponse.json({ success: true });
-    } 
-    catch (err) {
-        console.error("Error deleting alert:", err);
-        return NextResponse.json({ success: false, error: 'Failed to delete alert' }, { status: 500 });
-    }
-}
+    const user = requireUser();
+    const db = getDb();
+    const { count } = db.prepare("SELECT COUNT(*) AS count FROM alerts WHERE user_id = ?").get(user.id) as { count: number };
+    if (count >= MAX_ALERTS) throw new ApiError(400, `You can have at most ${MAX_ALERTS} alerts, remove one first`);
+    const id = randomUUID();
+    db.prepare("INSERT INTO alerts (id, user_id, coin_id, condition, value, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, user.id, coin.value.id, condition, value, Date.now());
+    return NextResponse.json({ id }, { status: 201 });
+});

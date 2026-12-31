@@ -1,33 +1,14 @@
 import { NextResponse } from "next/server";
-import axios from "axios";
+import { ApiError, parseCoinId, route } from "@/lib/api";
+import { getCoinHistory, isHistoryRange } from "@/lib/coingecko";
 
-//this route is for fetching coins history so that i can represent a graph using this.
-export async function GET( request: Request, context: { params: Promise<{ coinId: string }> }) {
-    try {
-        const {params} = await Promise.resolve(context);
-        const coinId = (await params).coinId;
-        if (!coinId) {
-            return NextResponse.json({ error: "Coin ID is required" }, { status: 400 });
-        }
-
-        const { searchParams } = new URL(request.url);
-        const interval = searchParams.get('interval') || 'm1';
-        
-        const apiKey = process.env.CRYPTO_API_KEY;
-        if (!apiKey) {
-            return NextResponse.json({ error: "API key not configured" }, { status: 500 });
-        }
-
-        const response = await axios.get(`https://rest.coincap.io/v3/assets/${coinId}/history?interval=${interval}`, {
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-            },
-        });
-        
-        return NextResponse.json({ data: response.data.data });
-    } 
-    catch (err) {
-        console.error("Failed to fetch coin history:", err);
-        return NextResponse.json({ error: "Failed to fetch coin history" }, { status: 500 });
-    }
-} 
+//prices over time, for the charts and the Strategy Lab
+export const GET = route<{ coinId: string }>({}, async ({ req, params, limit }) => {
+    //each coin and range can cost a CoinGecko request, so this has its own lower limit
+    limit("history", 60);
+    const range = req.nextUrl.searchParams.get("range") ?? "1d";
+    if (!isHistoryRange(range)) throw new ApiError(400, "Invalid range");
+    const points = await getCoinHistory(parseCoinId(params.coinId), range);
+    if (!points) throw new ApiError(404, "Coin not found");
+    return NextResponse.json({ points });
+});

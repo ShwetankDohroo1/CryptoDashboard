@@ -1,39 +1,29 @@
-import { motion } from "framer-motion";
+import CoinLogo from "@/components/ui/coin-logo";
+import LivePrice from "@/components/ui/live-price";
+import PriceChange from "@/components/ui/price-change";
+import { Coin } from "@/types";
 
-type Prop = {
-    symbol: string;
-    name: string;
-    priceUsd: number;
-    per24hr: number;
-}
-//this is page for displaying single crypto data and this is specificaly to display crypto NAME, current price
-const CoinHeader = ({ symbol, name, priceUsd, per24hr }: Prop)=>{
-    const isPositive = per24hr >= 0;
+//name and current price of the coin
+const CoinHeader = ({ coin }: { coin: Coin }) => {
+    const changes = [
+        { label: "1h", value: coin.change1h },
+        { label: "24h", value: coin.change24h },
+        { label: "7d", value: coin.change7d },
+    ];
 
-    const currency = typeof window !== 'undefined' && localStorage.getItem('currency') === 'INR' ? 'INR' : 'USD';
-    const rate = 85;
-
-    const convert = (value: number) => {
-        return currency === 'INR' ? `₹${(value * rate)}` : `$${(value)}`;
-    };
-    
     return (
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-            <div className="flex items-center space-x-4">
-                <div className="h-12 w-12 rounded-full bg-[#1a1a1a] flex items-center justify-center">
-                    <span className="text-xl font-bold text-white">{symbol.slice(0, 2)}</span>
-                </div>
-                <div>
-                    <h1 className="text-4xl font-bold text-white">{name}
-                        <span className="text-gray-400 ml-2">({symbol.toUpperCase()})</span>
-                    </h1>
-                    <div className={`flex items-center space-x-2 mt-1 ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
-                        <span className="text-2xl font-bold">{convert(priceUsd)}</span>
-                        <span className="text-lg">({per24hr.toFixed(2)}%)</span>
-                    </div>
-                </div>
+        <div>
+            <h1 className="flex items-center gap-3 text-xl font-semibold">
+                <CoinLogo coin={coin} size={36} isFirst />
+                <span>{coin.name} <span className="font-normal text-muted-foreground">{coin.symbol}</span></span>
+            </h1>
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2">
+                <p className="display text-4xl tabular-nums sm:text-[2.75rem]"><LivePrice value={coin.priceUsd} /></p>
+                <ul className="flex gap-4 text-sm text-muted-foreground">
+                    {changes.map(({ label, value }) => value !== null && <li key={label} className="inline-flex items-center gap-1.5">{label} <PriceChange value={value} /></li>)}
+                </ul>
             </div>
-        </motion.div>
+        </div>
     );
-}
+};
 export default CoinHeader;

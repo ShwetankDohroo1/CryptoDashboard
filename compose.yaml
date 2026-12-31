@@ -1,0 +1,18 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        SITE_URL: ${SITE_URL:-http://localhost:3000}
+    # only reachable from this machine: put a reverse proxy with HTTPS in front that sets X-Forwarded-For
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+      PRICE_CACHE_SECONDS: ${PRICE_CACHE_SECONDS:-60}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  data:

@@ -32,9 +32,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
-# Ignore local SQLite DB
-data/userdb.db
+# database, avatars and backups
+/data/
+/backups/
 
 # vercel
 .vercel

@@ -1,18 +1,13 @@
-import Skeleton from "../ui/Skeleton";
+import Skeleton, { SkeletonGroup } from "@/components/ui/Skeleton";
+import TableSkeleton from "@/components/ui/table-skeleton";
 
-const ListCardSkeleton = ()=>{
-    return (
-        <div className="mb-5 rounded-lg bg-gray-800 p-4 animate-pulse">
-            <div className="flex justify-between items-center">
-                <Skeleton className="h-5 w-40 bg-gray-700" />
-                <Skeleton className="h-5 w-5 bg-gray-700 rounded-full" />
-            </div>
-            <div className="mt-4 space-y-3">
-                {[...Array(3)].map((_, i) => (
-                    <Skeleton key={i} className="h-4 w-full bg-gray-700" />
-                ))}
-            </div>
-        </div>
-    );
-}
-export default ListCardSkeleton;
+const ListsSkeleton = () => (
+    <>
+        <SkeletonGroup label="Loading your lists">
+            <div className="mb-6 flex gap-2">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-10 w-28 rounded-lg" />)}</div>
+            <div className="mb-3 flex h-9 items-center"><Skeleton className="h-3.5 w-16" /></div>
+        </SkeletonGroup>
+        <TableSkeleton label="Loading coins" rows={4} columns={6} hasChart />
+    </>
+);
+export default ListsSkeleton;

@@ -1,49 +1,22 @@
-'use client';
-import { useState } from "react";
-import { filterData } from "@/lib/filterData";
-import { useRegisterUser } from "@/hooks/useRegisterUser";
-import Navbar from "@/components/Navbar/Navbar";
-import Skeleton from "@/components/ui/Skeleton";
-const CryptoDisplay = dynamic(() => import('@/components/CryptoDisplay'), { ssr: false });
-import { useAllCoins } from "@/lib/api/coinApi";
-import dynamic from "next/dynamic";
+import { connection } from "next/server";
+import MarketView from "@/components/MarketView";
+import PageShell from "@/components/PageShell";
+import { getGlobalStats, getTopCoins } from "@/lib/coingecko";
+import { ifQuick } from "@/lib/ifQuick";
+import { loadMyFavorites } from "@/lib/loadFavorites";
+import { loadMyPortfolio } from "@/lib/loadPortfolio";
 
-const Home = ()=>{
-  const [view, setView] = useState<"list" | "grid">("list");
-  const [displayCount, setCount] = useState(20);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<"all" | "best" | "worst">("all");
+//only without any saved prices, on the very first visit: worth a short wait, then the page goes out with placeholders
+const FIRST_PRICES_MS = 1500;
 
-  useRegisterUser();
-
-  const { data, isLoading, isError, error } = useAllCoins();
-
-  const showMore = () => setCount(prev => prev + 20);
-
-  const filteredData = filterData(data || [], searchQuery, filter);
-  const displayedData = filteredData.slice(0, displayCount);
-
-  if (isLoading) {
+//fetches on the server so that the prices are in the HTML crawlers receive, and nothing has to load after the page is shown
+export default async function HomePage() {
+    //rendered per request: prices come from the CoinGecko cache, a page from the build would show old ones
+    await connection();
+    const [coins, stats, portfolio, favorites] = await Promise.all([ifQuick(getTopCoins({ acceptAge: Infinity }), FIRST_PRICES_MS), ifQuick(getGlobalStats()), loadMyPortfolio(), loadMyFavorites()]);
     return (
-      <div className="max-w-6xl mx-auto p-6 space-y-4">
-        <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-20 w-full" />
-        <div className="space-y-2">{[...Array(5)].map((_, idx) => <Skeleton key={idx} className="h-12 w-full" />)}</div>
-      </div>
+        <PageShell>
+            <MarketView market={coins ? { coins: coins.value, updatedAt: coins.fetchedAt } : undefined} stats={stats} portfolio={portfolio} favorites={favorites} />
+        </PageShell>
     );
-  }
-
-  if (isError) {
-    return <div>Error: {error instanceof Error ? error.message : 'Unknown error'}</div>;
-  }
-
-  return (
-    <div className="min-h-screen bg-[#28282B]">
-      <Navbar />
-      <div className="w-10/12 mx-auto px-4 py-8">
-        <CryptoDisplay view={view} data={displayedData} showMore={showMore} canShowMore={displayCount < (filteredData?.length || 0)} searchQuery={searchQuery} onSearchQuery={setSearchQuery} currentFilter={filter} onFilterChange={setFilter} onViewChange={setView}/>
-      </div>
-    </div>
-  );
 }
-export default Home;

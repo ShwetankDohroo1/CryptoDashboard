@@ -1,50 +1,21 @@
-import { useState, useRef, useEffect } from "react";
-import { Button } from "../ui/button";
-import { useRouter } from "next/navigation";
-interface Props {
-    setEditMode: (v: boolean) => void;
-    currency: 'USD' | 'INR';
-    setCurrency: (v: 'USD' | 'INR') => void;
-}
+import Segmented from "@/components/ui/segmented";
+import { CURRENCIES } from "@/lib/currencies";
+import { useCurrency } from "@/lib/currency";
 
-//profile setting contains Currency changing and edit button to edit username and email
-const ProfileSettings = ({ setEditMode, currency, setCurrency }: Props)=>{
-    const router = useRouter();
-    const [open, setOpen] = useState(false);
-    const dropdownRef = useRef<HTMLDivElement>(null);
+const options = CURRENCIES.map((value) => ({ value, label: value }));
 
-    //this is to close the dropdown if user clicks outside the div area
-    useEffect(() => {
-        function handleClickOutside(e: MouseEvent) {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
+//the currency prices are shown in, saved in this browser
+const ProfileSettings = () => {
+    const { currency, setCurrency, shown, rate, isRateUnavailable } = useCurrency();
     return (
-        <div className="flex justify-end relative" ref={dropdownRef}>
-            <Button type="button" onClick={() => setOpen(prev => !prev)} className="bg-gray-800 text-white px-4 py-2 rounded-md hover:bg-gray-700" >
-                Settings ⚙️
-            </Button>
-
-            {open && (
-                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-10">
-                    <button
-                        type="button"
-                        onClick={() => { setEditMode(true); setOpen(false); }} className="w-full text-left px-4 py-2 text-sm transition hover:bg-gray-300" >
-                        Edit Profile
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => { setCurrency(currency === 'USD' ? 'INR' : 'USD'); setOpen(false); router.push('/'); }} className="w-full text-left px-4 py-2 text-sm transition hover:bg-gray-300" >
-                            To: {currency === 'USD' ? 'INR' : 'USD'}
-                    </button>
-                </div>
-            )}
-        </div>
+        <section className="flex flex-wrap items-center justify-between gap-4 panel p-5 sm:p-6">
+            <div>
+                <h2 id="currency-label" className="text-lg font-semibold">Display currency</h2>
+                {shown !== "USD" && <p className="mt-1 text-sm tabular-nums text-muted-foreground">$1 is {new Intl.NumberFormat("en-US", { style: "currency", currency: shown }).format(rate)}</p>}
+                {isRateUnavailable && <p className="mt-1 text-sm text-loss">The exchange rate couldn&apos;t be loaded, so prices are in dollars for now.</p>}
+            </div>
+            <Segmented labelledBy="currency-label" options={options} value={currency} onChange={setCurrency} />
+        </section>
     );
-}
+};
 export default ProfileSettings;

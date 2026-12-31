@@ -1,73 +1,50 @@
-'use client';
-
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import toast from "react-hot-toast";
-import { List } from "@/types/List";
+"use client";
 import { useState } from "react";
+import toast from "react-hot-toast";
+import { Button } from "@/components/ui/button";
+import Dialog from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useCreateList } from "@/hooks/useLists";
+import { errorMessage } from "@/lib/http";
 
-type Props = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onListCreated: (lists: List[]) => void;
-    activeCoinId?: string;
-};
+type Props = { open: boolean; onClose: () => void; onCreated?: (listId: string) => void };
 
-const CreateListDialog = ({ open, onOpenChange, onListCreated }: Props)=>{
-    const [newListName, setNewListName] = useState('');
-    const [newListLimit, setNewListLimit] = useState('');
+const CreateListDialog = ({ open, onClose, onCreated }: Props) => {
+    const [name, setName] = useState("");
+    const [limit, setLimit] = useState("");
+    const { mutate, isPending } = useCreateList();
 
-    const handleCreate = async () => {
-        const visitorId = localStorage.getItem("fingerprintId");
-        if (!visitorId || !newListName.trim()) return;
-
-        const res = await fetch("/api/lists", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                userId: visitorId,
-                name: newListName.trim(),
-                limit: newListLimit ? parseInt(newListLimit) : null,
-            }),
+    const handleSubmit = (event: React.FormEvent) => {
+        event.preventDefault();
+        //the dialog above is part of the same React tree, its form must not be submitted too
+        event.stopPropagation();
+        mutate({ name, limit: limit ? Number(limit) : null }, {
+            onSuccess: ({ list }) => {
+                toast.success("List created");
+                onCreated?.(list.id);
+                onClose();
+                setName("");
+                setLimit("");
+            },
+            onError: (err) => toast.error(errorMessage(err)),
         });
-
-        const data = await res.json();
-        if (data.success) {
-            toast.success("List created");
-
-            const refreshRes = await fetch(`/api/lists?visitorId=${visitorId}`);
-            const refreshedData = await refreshRes.json();
-            if (refreshedData.success) {
-                onListCreated(refreshedData.lists);
-            }
-
-            onOpenChange(false);
-            setNewListName('');
-            setNewListLimit('');
-        } else {
-            toast.error(data.error || "Failed to create list");
-        }
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                <DialogHeader>
-                    <DialogTitle>Create New List</DialogTitle>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                    <Input placeholder="List Name" className="placeholder:text-gray-400"
-                        value={newListName} onChange={(e) => setNewListName(e.target.value)} />
-                    <Input type="number" placeholder="Limit (optional)" min={5}
-                        className="placeholder:text-gray-400"
-                        value={newListLimit} onChange={(e) => setNewListLimit(e.target.value)} />
+        <Dialog open={open} onClose={onClose} title="Create a list">
+            <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="space-y-2">
+                    <Label htmlFor="list-name">Name</Label>
+                    <Input id="list-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
                 </div>
-                <DialogFooter>
-                    <Button onClick={handleCreate}>Create</Button>
-                </DialogFooter>
-            </DialogContent>
+                <div className="space-y-2">
+                    <Label htmlFor="list-limit">Maximum coins (optional)</Label>
+                    <Input id="list-limit" type="number" min={1} max={250} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} />
+                </div>
+                <Button type="submit" size="lg" className="w-full" disabled={!name.trim() || isPending}>{isPending ? "Creating…" : "Create list"}</Button>
+            </form>
         </Dialog>
     );
-}
+};
 export default CreateListDialog;
