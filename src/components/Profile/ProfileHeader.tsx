@@ -1,28 +1,46 @@
-import { CameraIcon } from "lucide-react";
-import { Button } from "../ui/button";
 import { useRef } from "react";
-import Image from "next/image";
-//header of user profile containing username and avatar, avatart changing also
-const ProfileHeader = ({ username, avatarUrl, onAvatarChange }: { username: string; avatarUrl?: string; onAvatarChange: (file: File) => void })=>{
-    const fileRef = useRef<HTMLInputElement | null>(null);
+import { CameraIcon } from "lucide-react";
+import toast from "react-hot-toast";
+import { Button } from "@/components/ui/button";
+import { useUploadAvatar } from "@/hooks/useProfile";
+import { errorMessage } from "@/lib/http";
+import { Profile } from "@/types";
+
+const MAX_BYTES = 2 * 1024 * 1024;
+
+//name and picture of the user
+const ProfileHeader = ({ profile: { username, avatarUrl } }: { profile: Profile }) => {
+    const fileRef = useRef<HTMLInputElement>(null);
+    const { mutate, isPending } = useUploadAvatar();
+
+    const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        //so that choosing the same file again is noticed
+        event.target.value = "";
+        if (!file) return;
+        if (file.size > MAX_BYTES) {
+            toast.error("Choose a picture smaller than 2 MB");
+            return;
+        }
+        mutate(file, { onSuccess: () => toast.success("Picture updated"), onError: (err) => toast.error(errorMessage(err)) });
+    };
 
     return (
-        <div className="flex justify-between items-center">
-            <h2 className="text-3xl font-bold tracking-wide">{username || 'User'}</h2>
-            <div className="relative">
+        <div className="flex items-center gap-5">
+            <div className="relative shrink-0">
                 {avatarUrl ? (
-                    <Image src={avatarUrl} className="h-24 w-24 rounded-full object-cover" alt={"avatar"}  width={96} height={96}/>
+                    // eslint-disable-next-line @next/next/no-img-element -- private and already small, so it must not go through the shared image cache
+                    <img src={avatarUrl} className="size-20 rounded-full object-cover" alt="Your profile picture" width={80} height={80} />
                 ) : (
-                    <div className="h-24 w-24 rounded-full bg-gray-400 flex items-center justify-center text-white text-xl font-semibold">
-                        {username ? username.charAt(0).toUpperCase() : 'U'}
-                    </div>
+                    <div aria-hidden className="flex size-20 items-center justify-center rounded-full bg-secondary text-2xl font-semibold">{username ? username.charAt(0).toUpperCase() : "?"}</div>
                 )}
-                <Button className="absolute bottom-0 right-0 p-1 bg-white rounded-full shadow"onClick={() => fileRef.current?.click()}>
-                    <CameraIcon className="h-4 w-4 text-gray-700" />
+                <Button size="icon" aria-label="Change picture" title="Change picture" disabled={isPending} className="absolute -bottom-1 -right-1 size-9 rounded-full border-3 border-card bg-foreground text-background hover:bg-foreground/85" onClick={() => fileRef.current?.click()}>
+                    <CameraIcon />
                 </Button>
-                <input type="file" ref={fileRef} hidden accept="image/*" onChange={(e) => e.target.files && onAvatarChange(e.target.files[0])} />
+                <input type="file" ref={fileRef} hidden accept="image/png,image/jpeg,image/webp" onChange={handleFile} />
             </div>
+            <h2 className="min-w-0 truncate text-xl font-semibold">{username || "No name yet"}</h2>
         </div>
     );
-}
+};
 export default ProfileHeader;

@@ -1,61 +1,63 @@
+"use client";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { List } from "@/types/List";
+import { Check, Plus } from "lucide-react";
 import toast from "react-hot-toast";
+import CreateListDialog from "@/components/DialogBoxs/CreateListBox";
+import { Button } from "@/components/ui/button";
+import Dialog from "@/components/ui/dialog";
+import { useLast } from "@/hooks/useLast";
+import { useAddToList, useLists } from "@/hooks/useLists";
+import { errorMessage } from "@/lib/http";
+import { Coin, CoinList } from "@/types";
 
-type Props = {
-    coinId: string;
-    userLists: List[];
-    onListCreated: () => void;
-};
+//open while there is a coin
+type Props = { coin: Coin | null; onClose: () => void };
 
-const AddToListDropdown = ({ coinId, userLists, onListCreated }: Props)=>{
-    const [dropdownOpen, setDropdownOpen] = useState(false);
+const AddToListDialog = ({ coin: openCoin, onClose }: Props) => {
+    const coin = useLast(openCoin);
+    const [isCreating, setIsCreating] = useState(false);
+    const { data: lists } = useLists();
+    const { mutate, isPending } = useAddToList();
 
-    const handleAddToList = async (id: string, listName: string) => {
-        const res = await fetch(`/api/lists/${id}/add`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ coinId }),
+    const handleAdd = (list: CoinList) => {
+        if (!coin) return;
+        mutate({ listId: list.id, coinId: coin.id }, {
+            onSuccess: () => {
+                toast.success(`${coin.name} added to ${list.name}`);
+                onClose();
+            },
+            onError: (err) => toast.error(errorMessage(err)),
         });
-        const result = await res.json();
-
-        if (result.success) {
-            toast.success(`Added to ${listName}`);
-        } 
-        else {
-            toast.error(result.error || "Failed to add");
-        }
-
-        setDropdownOpen(false);
     };
 
-    return (
-        <div className="relative">
-            <Button variant="ghost" className="relative z-10"
-                onClick={() => setDropdownOpen(prev => !prev)} >
-                +
-            </Button>
+    const description = !lists ? "Loading your lists…" : lists.length ? "Choose one of your lists." : "You don't have any lists yet.";
 
-            {dropdownOpen && (
-                <div className="absolute left-1/2 top-full mt-2 -translate-x-1/2 z-20 w-48 bg-white rounded shadow-lg overflow-hidden flex flex-col gap-2">
-                    {userLists
-                        .filter(list => !list.limit || list.coinsCount < list.limit)
-                        .map(list => (
-                            <Button key={list.id} className="w-full justify-start bg-gray-700 hover:bg-gray-400 hover:text-black"
-                                onClick={() => handleAddToList(list.id, list.name)} >
-                                {list.name}
-                            </Button>
-                        ))}
-                    <Button className="w-full justify-start hover:bg-gray-400 hover:text-black"
-                        onClick={() => {
-                            onListCreated();
-                            setDropdownOpen(false); }} >
-                        ➕ Create New List
-                    </Button>
-                </div>
-            )}
-        </div>
+    return (
+        <>
+            <Dialog open={!!openCoin} onClose={onClose} title={`Add ${coin?.name ?? "coin"} to a list`} description={description}>
+                {!!lists?.length && (
+                    <ul className="max-h-72 space-y-2 overflow-y-auto">
+                        {lists.map((list) => {
+                            const count = list.coinIds.length;
+                            const isFull = list.limit !== null && count >= list.limit;
+                            const isAdded = !!coin && list.coinIds.includes(coin.id);
+                            return (
+                                <li key={list.id}>
+                                    <Button variant="secondary" className="h-12 w-full justify-between rounded-lg" disabled={isFull || isAdded || isPending} onClick={() => handleAdd(list)}>
+                                        <span className="truncate">{list.name}</span>
+                                        <span className="flex items-center gap-1 font-normal tabular-nums text-muted-foreground">
+                                            {isAdded ? <><Check /> Added</> : isFull ? "Full" : list.limit ? `${count} of ${list.limit}` : count}
+                                        </span>
+                                    </Button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+                <Button variant={lists?.length ? "ghost" : "default"} onClick={() => setIsCreating(true)}><Plus /> Create a list</Button>
+            </Dialog>
+            <CreateListDialog open={isCreating} onClose={() => setIsCreating(false)} />
+        </>
     );
-}
-export default AddToListDropdown;
+};
+export default AddToListDialog;
